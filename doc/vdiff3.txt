@@ -1,0 +1,313 @@
+*vdiff3.txt*   Two- and three-way diff and merge of files and directories
+
+==============================================================================
+CONTENTS                                                    *vdiff3-contents*
+
+  1. Introduction ............................ |vdiff3-intro|
+  2. Commands ................................ |vdiff3-commands|
+  3. Panes and letters ....................... |vdiff3-panes|
+  4. Merge ................................... |vdiff3-merge|
+  5. Keys .................................... |vdiff3-keys|
+  6. Session tab ............................. |vdiff3-tab|
+  7. Directories ............................. |vdiff3-directories|
+  8. git ..................................... |vdiff3-git|
+  9. Lua API ................................. |vdiff3-api|
+ 10. Configuration ........................... |vdiff3-config|
+ 11. Highlights .............................. |vdiff3-highlights|
+ 12. hyperdiff ............................... |vdiff3-hyperdiff|
+
+==============================================================================
+1. INTRODUCTION                                                *vdiff3-intro*
+
+Two- and three-way diff and merge of files and directories, after kdiff3:
+aligned input panes, changed characters highlighted by origin, a merge
+output edited block by block, one tab per session, git entry points.
+
+Requires Neovim ≥ 0.11, treeasy.nvim (https://github.com/hl037/treeasy.nvim)
+for directory sessions and git for the git entry points. `setup()` is
+optional: >lua
+  require("vdiff3").setup({ ... })   -- see |vdiff3-config|
+<
+==============================================================================
+2. COMMANDS                                                 *vdiff3-commands*
+
+:Vdiff3 [base] {a} {b}                                               *:Vdiff3*
+  Diff of files or directories, as `kdiff3 [base] a b`.
+:Vdiff3 -o {output} [base] {a} {b}
+  Merge into {output} (a directory for directories).
+
+:Gitvdiff [git diff args]                                          *:Gitvdiff*
+  Tree of the files of `git diff args`, as `git difftool --dir-diff`. The
+  arguments are those of `git diff`: none (index → working tree), `--cached`
+  (HEAD → index), `rev` (rev → working tree), `rev1 rev2`, `rev1..rev2`,
+  `rev1...rev2` (merge base → rev2), `-- paths`.
+
+:Gitvmerge                                                        *:Gitvmerge*
+  Tree of the files of the operation in progress (merge, rebase, cherry-pick,
+  revert), with their status:
+    B / C   changed on one side only (the letter of that side)
+    ≡       same change on both sides
+    +       changed on both sides, merged by git
+    !       conflict
+    ✓       conflict written without unresolved block
+  The output of a file is the working tree file. Conflicted files take the
+  index stages as inputs, the other ones the base, `HEAD` and the incoming
+  commit. Renames of either side are detected (`git diff -M` from the base):
+  both paths stay in the tree, each with a line naming the other one, and
+  both open the same merge, written where git put the result.
+
+==============================================================================
+3. PANES AND LETTERS                                           *vdiff3-panes*
+
+Inputs have a role (`base`, `local`, `remote`); the layout gives each role a
+letter and a position. Letters name the panes, the origin signs of the
+output and the choice actions: <M-a> acts on the pane lettered A whatever
+its role. >lua
+  layout = {
+    panes  = { { role = "base",  letter = "A" },
+               { role = "local", letter = "B" },
+               { role = "remote", letter = "C" } },
+    panes2 = { { role = "local", letter = "A" },     -- two inputs
+               { role = "remote", letter = "B" } },
+  }
+<
+Any order and any assignment of the letters A, B, C is accepted. `base` is
+optional: without it, a merge makes every difference a conflict.
+
+==============================================================================
+4. MERGE                                                       *vdiff3-merge*
+
+The output is a plain buffer (`:w` writes the target). Each block of the
+diff takes the lines of its choice:
+- blocks changed on one side, or the same way on both, are resolved
+  automatically; changes of neighboring lines are separate blocks;
+- conflicts start unresolved: an empty line marked `?` with
+  `<unresolved conflict>`;
+- <M-x> toggles the source X in the current block; the order of the toggles
+  is the order of the lines; removing every source makes the block a
+  conflict again;
+- <leader><M-x> chooses X for every difference or for the unresolved
+  conflicts (a popup asks);
+- the block under the cursor is the current one in every pane; its bracket
+  (`┌│└`, `▶`) is shown in the sign column.
+
+The sign column of the output shows the origin of each line (`A`, `B`,
+`C`), `m` for a block edited by hand and `?` for an unresolved conflict. A
+block without line is an empty placeholder line with a virtual text: typing
+on it makes the block edited, deleting it puts it back, it is never written.
+
+Editing the output makes the touched blocks edited (`m`); choosing a source
+on an edited block asks before replacing the edit. Undo and redo restore
+the choices with the text. `:w` with unresolved conflicts writes nothing and
+reports an error. `:q` in any window of the session closes the whole tab
+without saving.
+
+==============================================================================
+5. KEYS                                                         *vdiff3-keys*
+
+Keys are local to the buffers of the session; each action accepts a key, a
+list of keys, or false (option `keys`).
+
+  choose_a / choose_b / choose_c         <M-a> / <M-b> / <M-c>
+  choose_x_everywhere                    <leader><M-a> / <M-b> / <M-c>
+  choose_x_unresolved                    (none)
+  choose_x_unresolved_ws                 (none)
+  auto_resolve                           (none) automatic choice of the
+                                         unedited one-sided blocks
+  next_conflict / prev_conflict          <C-j> / <C-k>
+  next_diff / prev_diff                  <M-j> / <M-k>
+  next_unresolved / prev_unresolved      (none)
+  first_diff / last_diff                 (none)
+  tree_toggle_equal                      e (directory tree)
+
+The winbar also has clickable buttons for the navigation and the choices.
+
+==============================================================================
+6. SESSION TAB                                                   *vdiff3-tab*
+
+A session lives in its own tab, which holds only its windows:
+- the session windows have 'winfixbuf';
+- a window opened in the tab by something else (`:split file`, `:help`, a
+  plugin...) is moved to the last tab without session (a new tab when there
+  is none); floating windows and the windows added with
+  |vdiff3-add_window| are left alone;
+- closing a window of the session closes the session.
+Opening the same diff again switches to its tab.
+
+==============================================================================
+7. DIRECTORIES                                           *vdiff3-directories*
+
+When the inputs are directories, a tree lists every entry of every input
+with a status sign (`=` equal, `≠` different, `!` conflict, `?` being
+compared) and the letters of the inputs holding it (`·` when missing). The
+status and the letters form a left column; the directories are prefixed by
+`▾` / `▸` (option `tree.icons`). <CR> or a click on a file shows it in the
+panes; the merge output of a file is `output/<path>`, and each file keeps
+its merge state when switching files.
+
+==============================================================================
+8. GIT                                                           *vdiff3-git*
+
+`:Gitvdiff` and `:Gitvmerge`: see |vdiff3-commands|. The panes are labeled
+from the operation in progress: merge (`HEAD (main)`, `MERGE_HEAD
+(feature)`), rebase, cherry-pick, revert. With `git.stage_on_write`, a file
+is staged after a `:w` without unresolved conflict.
+
+Mergetool: >sh
+  git config mergetool.vdiff3.cmd 'nvim -c "lua require(\"vdiff3.git\").mergetool()" "$BASE" "$LOCAL" "$REMOTE" "$MERGED"'
+  git config mergetool.vdiff3.trustExitCode true
+  git mergetool -t vdiff3
+<
+Neovim exits with code 1 until the merge is written.
+
+==============================================================================
+9. LUA API                                                       *vdiff3-api*
+
+Opening functions ~                                         *vdiff3-opening*
+Inputs are sources, file or directory paths, or buffer numbers. >lua
+  local v = require("vdiff3")
+  v.diff({ base = "a.txt", ["local"] = "b.txt", remote = "c.txt" }, opts)
+  v.merge({ ["local"] = "dir1", remote = "dir2", output = "out" }, {
+    on_written = function(session, output) end,   -- after each :w
+  })
+
+  local g = require("vdiff3.git")
+  g.difftool(args, { repo = ? })        -- :Gitvdiff (default repo: cwd's)
+  g.mergetree(opts)                     -- :Gitvmerge
+  g.merge_conflict(path?, opts)         -- merge of one conflicted file
+  g.diff_revs(rev1, rev2?, { path = ? })   -- rev2 nil: working tree
+  g.diff_range("main...feature", { path = ? })
+  g.mergetool()                         -- see |vdiff3-git|
+<
+These functions (`mergetool` excepted) return the session, nil on error. An
+open session with the same inputs is reused: its tab gets the focus.
+
+                                                        *vdiff3-opts.session*
+Each opening function takes `opts.session`: the new session replaces that
+session in its tab instead of opening a new tab, and keeps the windows added
+with |vdiff3-add_window|. When a session with the same inputs is already
+open, the replaced one is closed and the open one gets the focus. The
+modifications of a replaced merge are discarded. >lua
+  local s2 = g.difftool({ "HEAD~2", "HEAD~1" }, { session = s })
+<
+Sources ~                                                    *vdiff3-sources*
+>lua
+  v.source.file(path, label?)
+  v.source.buffer(bufnr, label?)
+  v.source.lines(lines, { label = ?, path = ?, key = ? })
+  v.source.git_rev(repo, rev, path?, label?)   -- file or directory at a rev
+  v.source.git_stage(repo, n, path, label?)    -- index stage 1, 2 or 3
+<
+Sessions ~                                                   *vdiff3-session*
+v.current()
+  Session of the current tab, or nil.
+
+session:paths()
+  Paths of the files of the tree of a directory session (empty for a file
+  session). Paths are relative to the compared directories (to the
+  repository for git sessions).
+
+session:current_path()
+  Path of the shown file of a directory session, or nil.
+
+session:show_path({path})                                  *vdiff3-show_path*
+  Show the file {path} of a directory session and reveal it in the tree
+  (its directories are opened, the cursor moves to it). {path} is a path of
+  the tree, or an absolute path below one of the input directories
+  (symbolic links resolved). Returns false when the session has no such
+  file.
+
+v.show({path}, [session])
+  `session:show_path(path)` in {session} (default: the session of the
+  current tab). Returns false without session or file.
+
+session:add_window({buf}, [opts])                         *vdiff3-add_window*
+  Open a window showing {buf} along a whole side of the session tab,
+  outside the layout of the session: the tab guard keeps it, closing it
+  leaves the session open, and it is kept by a session replacing this one
+  (|vdiff3-opts.session|). {opts}: `split` ("left", "right" (default),
+  "above", "below"), `size` (width or height). Returns the window.
+
+==============================================================================
+10. CONFIGURATION                                             *vdiff3-config*
+>lua
+  require("vdiff3").setup({
+    layout = {
+      panes = { ... }, panes2 = { ... },  -- see |vdiff3-panes|
+      tree          = "left",     -- "left" or "right"
+      tree_width    = 35,
+      output        = "below",    -- "below" or "above"
+      output_height = 0.5,        -- fraction of the height, or lines
+    },
+    diff = {
+      algorithm        = "histogram", -- myers, minimal, patience, histogram
+      indent_heuristic = true,
+      ignore_whitespace = false, ignore_whitespace_change = false,
+      ignore_whitespace_change_at_eol = false, ignore_blank_lines = false,
+      linematch        = 60,      -- max size of hunks aligned line by line
+      adjacent         = "merge", -- "conflict": changes of neighboring
+                                  -- lines conflict (git)
+      reduce_conflicts = true,    -- lines common to both sides leave a
+                                  -- conflict
+    },
+    inline = {
+      granularity = "char",       -- "char" or "word"
+      cleanup     = true,         -- semantic cleanup of the changed parts
+      max_len     = 4000,         -- longer line pairs change as a whole
+    },
+    dim_ws_only = true,           -- changed parts of whitespace-only blocks
+                                  -- use Vdiff3WsOnly
+    keys = { ... },               -- see |vdiff3-keys|
+    tree = {
+      hide_equal = false,
+      icons = { dir_open = "▾ ", dir_closed = "▸ " },
+    },
+    git = { stage_on_write = false },
+  })
+<
+==============================================================================
+11. HIGHLIGHTS                                            *vdiff3-highlights*
+
+Highlight groups are defined with `default = true`.
+
+In the input panes, only the changed characters are highlighted, by origin:
+  Vdiff3TextA/B/C      change of the pane of that letter (in the base pane:
+                       the side that changed the characters)
+  Vdiff3TextBoth       change common to local and remote
+  Vdiff3TextConflict   characters of the base changed by both sides of a
+                       conflict
+  Vdiff3WsOnly         changed parts of whitespace-only blocks
+  Vdiff3ConflictLine   background of the lines of conflicts
+A changed empty line shows one highlighted cell.
+
+Output and other elements:
+  Vdiff3LineA/B/C      lines of the output, by origin
+  Vdiff3Conflict       unresolved conflicts of the output
+  Vdiff3A/B/C          letters (pane labels, origin column)
+  Vdiff3ConflictSign   conflict bar of the sign column
+  Vdiff3Current        bracket of the current block
+  Vdiff3Manual         edited lines of the output
+  Vdiff3Filler         filler lines
+  Vdiff3LineNr, Vdiff3NoLine, Vdiff3Label, Vdiff3Path, Vdiff3Button,
+  Vdiff3Unresolved, Vdiff3Resolved
+  Vdiff3TreeEqual, Vdiff3TreeChanged, Vdiff3TreeMissing,
+  Vdiff3TreeConflict, Vdiff3TreePending
+
+==============================================================================
+12. HYPERDIFF                                              *vdiff3-hyperdiff*
+
+`lua/hyperdiff/` is the diff engine, independent of vdiff3 and of any UI
+(only Lua and `vim.text.diff()`): >lua
+  local hd = require("hyperdiff")
+  hd.diff2(a, b, opts)     -- blocks equal / changed of two line arrays
+  hd.diff3(o, a, b, opts)  -- blocks equal / a / b / both / conflict
+  hd.inline(s1, s2, opts)  -- changed byte ranges of two strings
+  hd.from_text(text)       -- { lines, eol, crlf, binary }
+  hd.to_text(input)
+<
+Each block has the ranges of every input (`{ start, count }`, contiguous and
+covering the inputs), the aligned rows of its lines and a `ws_only` flag.
+
+Tests: `nvim -l tests/run.lua [pattern...]`.
+
+ vim:tw=78:ts=8:ft=help:norl:
