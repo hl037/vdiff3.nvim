@@ -87,7 +87,9 @@ v.source.git_stage(repo, n, path, label?)     -- index stage 1, 2 or 3
 local g = require("vdiff3.git")
 g.difftool(args, { repo = ? })           -- :Gitvdiff (default repo: the one of the cwd)
 g.mergetree()                            -- :Gitvmerge
-g.merge_conflict(path?)                  -- merge of one conflicted file
+g.merge_conflict(path?)                  -- merge of one conflicted file (always three panes:
+                                         -- without stage 1, the base is the file at the base
+                                         -- revision of the operation, or empty)
 g.diff_revs(rev1, rev2?, { path = ? })   -- rev2 nil: working tree
 g.diff_range("main...feature", { path = ? })
 g.mergetool()                            -- see below
@@ -270,7 +272,9 @@ In the input panes, only the changed characters are highlighted, by origin:
 pane: the side that changed the characters), `Vdiff3TextBoth` for a change
 common to local and remote, `Vdiff3TextConflict` for characters of the base
 changed by both sides of a conflict. A changed empty line shows one
-highlighted cell. The lines of conflicts have the `Vdiff3ConflictLine`
+highlighted cell. A base line deleted by one side is highlighted whole in the
+color of that side, unless the other side changes parts of it: the base then
+shows these parts. The lines of conflicts have the `Vdiff3ConflictLine`
 background. `Vdiff3Line<letter>` and `Vdiff3Conflict` color the lines
 of the output.
 

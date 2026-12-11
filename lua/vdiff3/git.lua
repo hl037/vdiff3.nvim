@@ -142,8 +142,21 @@ function M.merge_conflict(path, opts)
     if stages[n] then return source.git_stage(repo, n, rel, label) end
     return source.lines({}, { label = label .. " (deleted)", key = "none:" .. n .. ":" .. rel, missing = true })
   end
+  -- Base without stage 1 (file added on both sides): the file at the base
+  -- revision of the operation when it exists there, an empty base otherwise.
+  local base
+  if stages[1] then
+    base = source.git_stage(repo, 1, rel, st.base)
+  else
+    local at_base = st.base_rev and source.git_rev(repo, st.base_rev, rel, st.base)
+    if at_base and at_base.exists() then
+      base = at_base
+    else
+      base = source.lines({}, { label = st.base .. " (none)", key = "none:1:" .. rel, missing = true })
+    end
+  end
   return require("vdiff3").merge({
-    base     = stages[1] and source.git_stage(repo, 1, rel, st.base) or nil,
+    base     = base,
     ["local"] = stage(2, st["local"]),
     remote   = stage(3, st.remote),
     output   = path,

@@ -8,6 +8,30 @@ local function open_merge(prefix, opts)
 end
 
 describe("session layout", function()
+  it("keeps the changed characters of conflict lines above the line highlights", function()
+    ui.reset()
+    ui.file("cl/base", { "x = 1" })
+    ui.file("cl/local", { "x = 2" })
+    ui.file("cl/remote", { "x = 3" })
+    local s = v.diff({ base = ui.tmp .. "/cl/base", ["local"] = ui.tmp .. "/cl/local",
+      remote = ui.tmp .. "/cl/remote" })
+    ui.flush(50)
+    local p = s.panes[3]
+    local ns = vim.api.nvim_get_namespaces().vdiff3_pane
+    local line, text
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(p.buf, ns, 0, -1, { details = true })) do
+      local d = m[4]
+      ok(d.line_hl_group == nil, "line_hl_group is drawn over the changed characters")
+      if d.hl_group == "Vdiff3ConflictLine" then line = d end
+      if d.hl_group == "Vdiff3TextC" then text = d end
+    end
+    ok(line and line.hl_eol and text and text.priority > line.priority, "conflict line below the changed parts")
+    -- A CursorLine with a foreground is drawn over every highlight: the
+    -- session windows use Vdiff3CursorLine, a background only.
+    ok(vim.wo[p.win].winhighlight:find("CursorLine:Vdiff3CursorLine", 1, true), vim.wo[p.win].winhighlight)
+    eq(vim.api.nvim_get_hl(0, { name = "Vdiff3CursorLine" }).fg, nil)
+  end)
+
   it("opens a tab with the panes in the configured order", function()
     ui.reset()
     local s = open_merge("layout")

@@ -31,6 +31,9 @@ local GROUPS = {
   Vdiff3Filler     = { fg = "#3b4261" },
   -- Edited lines of the output.
   Vdiff3Manual     = { fg = "#e0af68", bold = true },
+  -- Cursor line of the session windows ('winhighlight' of CursorLine). A
+  -- background without foreground: drawn below the other highlights.
+  Vdiff3CursorLine = { bg = "#232433" },
   -- Bracket of the current block.
   Vdiff3Current    = { fg = "#ff9e64", bold = true },
   -- Line numbers.

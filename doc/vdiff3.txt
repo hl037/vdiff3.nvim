@@ -179,6 +179,10 @@ Inputs are sources, file or directory paths, or buffer numbers. >lua
   g.diff_range("main...feature", { path = ? })
   g.mergetool()                         -- see |vdiff3-git|
 <
+`merge_conflict` always shows three panes: without index stage 1 (file
+added on both sides), the base is the file at the base revision of the
+operation when it exists there, an empty base marked "(none)" otherwise.
+
 These functions (`mergetool` excepted) return the session, nil on error. An
 open session with the same inputs is reused: its tab gets the focus.
 
@@ -278,7 +282,9 @@ In the input panes, only the changed characters are highlighted, by origin:
                        conflict
   Vdiff3WsOnly         changed parts of whitespace-only blocks
   Vdiff3ConflictLine   background of the lines of conflicts
-A changed empty line shows one highlighted cell.
+A changed empty line shows one highlighted cell. A base line deleted by one
+side is highlighted whole in the color of that side, unless the other side
+changes parts of it: the base then shows these parts.
 
 Output and other elements:
   Vdiff3LineA/B/C      lines of the output, by origin

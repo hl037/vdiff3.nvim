@@ -60,7 +60,11 @@ function M.decorate_pane(session, p)
     for r, row in ipairs(block.rows) do
       local lnum = block.first + r - 2 -- 0-based buffer row
       if conflict then
-        vim.api.nvim_buf_set_extmark(buf, NS, lnum, 0, { line_hl_group = "Vdiff3ConflictLine", priority = 10 })
+        -- A range highlight (not line_hl_group, drawn over every other
+        -- highlight of the line) below the changed parts.
+        vim.api.nvim_buf_set_extmark(buf, NS, lnum, 0, {
+          end_row = lnum + 1, end_col = 0, hl_group = "Vdiff3ConflictLine", hl_eol = true, priority = 10,
+        })
       end
       if not row[role] then
         vim.api.nvim_buf_set_extmark(buf, NS, lnum, 0, {

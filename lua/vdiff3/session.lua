@@ -415,6 +415,7 @@ function Session:setup_pane_win(p)
     scrollbind = true, cursorbind = true, wrap = false, number = false,
     relativenumber = false, signcolumn = "yes:1", foldcolumn = "0", foldenable = false,
     statuscolumn = render.STATUSCOLUMN, cursorline = true, spell = false, list = false,
+    winhighlight = "CursorLine:Vdiff3CursorLine",
   }) do set_wo(w, name, value) end
   self:fix_buffer(w)
 end
@@ -462,7 +463,7 @@ function Session:setup_output_win()
   local w = self.output_win
   for name, value in pairs({
     signcolumn = "auto:1-2", foldcolumn = "0",
-    foldenable = false, cursorline = true,
+    foldenable = false, cursorline = true, winhighlight = "CursorLine:Vdiff3CursorLine",
     scrollbind = false, cursorbind = false, wrap = false,
   }) do set_wo(w, name, value) end
   self:fix_buffer(w)

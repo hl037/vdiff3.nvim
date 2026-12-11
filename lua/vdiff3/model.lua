@@ -132,7 +132,9 @@ local function changed_spans(t, ref, other, own, shared, inline_opts)
 end
 
 -- Parts of base line o changed by local (line a) and by remote (line b),
--- sides being considered only when they changed the block (sides[role]).
+-- sides being considered only when they changed the block (sides[role]). A
+-- side without line (deleted) changes the whole line, unless the other side
+-- changes parts of it: the base then shows these parts.
 local function base_spans(o, a, b, sides, both, inline_opts)
   local function touched(role, t)
     if not sides[role] or t == o then return {} end
@@ -140,6 +142,8 @@ local function base_spans(o, a, b, sides, both, inline_opts)
     return t and hd.inline(o, t, inline_opts).a or whole(o)
   end
   local ta, tb = touched("local", a), touched("remote", b)
+  if a == nil and b ~= nil and #tb > 0 then ta = {} end
+  if b == nil and a ~= nil and #ta > 0 then tb = {} end
   local out = {}
   if o == "" then
     if #ta > 0 or #tb > 0 then
