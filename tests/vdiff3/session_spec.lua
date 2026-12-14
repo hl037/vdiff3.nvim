@@ -92,6 +92,24 @@ describe("session layout", function()
     eq(s.output, nil)
   end)
 
+  it("scrolls the panes together", function()
+    ui.reset()
+    local a, b = {}, {}
+    for i = 1, 300 do
+      a[i] = "line " .. i
+      b[i] = i % 50 == 0 and ("changed " .. i) or a[i]
+    end
+    local s = v.diff({ ["local"] = ui.file("scroll/l", a), remote = ui.file("scroll/r", b) })
+    local w1, w2 = s.panes[1].win, s.panes[2].win
+    local function top(w) return vim.fn.getwininfo(w)[1].topline end
+    vim.api.nvim_set_current_win(w1)
+    ui.keys("100<C-e>")
+    eq(top(w2), top(w1), "second pane follows the first")
+    vim.api.nvim_set_current_win(w2)
+    ui.keys("30<C-y>")
+    eq(top(w1), top(w2), "first pane follows the second")
+  end)
+
   it("shows original line numbers in the status column", function()
     ui.reset()
     local s = v.diff({

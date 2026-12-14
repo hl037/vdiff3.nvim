@@ -492,10 +492,25 @@ function Session:refresh_all()
       set_wo(p.win, "winbar", render.pane_winbar(self, p) .. (p == self.panes[#self.panes] and not self.output and ("%=" .. self:buttons()) or ""))
     end
   end
-  if valid_win(self.panes[1].win) then
-    vim.api.nvim_win_call(self.panes[1].win, function() vim.cmd("syncbind") end)
-  end
+  self:sync_panes()
   self:refresh_output()
+end
+
+-- Give every pane the top line of the first one, with 'scrollbind' off while
+-- the views are set.
+function Session:sync_panes()
+  local first = self.panes[1].win
+  if not valid_win(first) then return end
+  local topline = vim.fn.getwininfo(first)[1].topline
+  local wins = {}
+  for _, p in ipairs(self.panes) do
+    if valid_win(p.win) then wins[#wins + 1] = p.win end
+  end
+  for _, w in ipairs(wins) do set_wo(w, "scrollbind", false) end
+  for _, w in ipairs(wins) do
+    vim.api.nvim_win_call(w, function() vim.fn.winrestview({ topline = topline }) end)
+  end
+  for _, w in ipairs(wins) do set_wo(w, "scrollbind", true) end
 end
 
 function Session:refresh_output()
